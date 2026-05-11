@@ -1,0 +1,371 @@
+<!DOCTYPE html><html>'+newHTML.slice(newHTML.indexOf('<html>')+6)],{type:'text/html'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=vname+'.html';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  versions.unshift({name:vname,notes:'',date:now.toISOString(),changes:changeCount});
+  if(versions.length>20)versions=versions.slice(0,20);
+  try{localStorage.setItem('beko_versions',JSON.stringify(versions))}catch(e){}
+  
+  changeCount=0;
+  document.getElementById('changesBadge').style.display='none';
+  document.getElementById('saveVersionBtn').style.display='none';
+  showToast('✓ Downloaded — '+vname+'.html');
+}
+
+let adminAuthed=false;
+
+function toggleAdmin(){
+  if(adminMode){
+    adminMode=false;
+    document.getElementById('adminToggle').classList.remove('active');
+    document.getElementById('adminBar').classList.remove('show');
+    document.body.classList.remove('admin-mode');
+    closeAdminOverlay();
+    return;
+  }
+  if(!adminAuthed){showLoginForm();return}
+  activateAdmin();
+}
+
+function showLoginForm(){
+  document.getElementById('adminFormPanel').innerHTML=`
+    <h2>🔒 Admin Login</h2>
+    <p style="color:#777;font-size:.88rem;margin-bottom:20px;line-height:1.6">Enter the admin password to access edit mode.</p>
+    <div class="af-field"><label>Password</label><input id="af-pw" type="password" placeholder="Enter password..." onkeydown="if(event.key==='Enter')checkLogin()"></div>
+    <div id="loginError" style="color:#e74c3c;font-size:.82rem;font-weight:600;margin-bottom:12px;display:none">Incorrect password. Try again.</div>
+    <div class="af-actions">
+      <button class="ab-btn ghost" style="color:var(--beko-text)" onclick="closeAdminOverlay()">Cancel</button>
+      <button class="ab-btn primary" onclick="checkLogin()">🔓 Login</button>
+    </div>`;
+  document.getElementById('adminOverlay').classList.add('show');
+  setTimeout(()=>{const pw=document.getElementById('af-pw');if(pw)pw.focus()},200);
+}
+
+function checkLogin(){
+  const pw=document.getElementById('af-pw').value;
+  if(btoa(unescape(encodeURIComponent(pw)))==='TWl0c3ViaXNoaTYxODop'){
+    adminAuthed=true;
+    closeAdminOverlay();
+    activateAdmin();
+    showToast('🔓 Admin mode unlocked');
+  } else {
+    const err=document.getElementById('loginError');
+    err.style.display='block';
+    document.getElementById('af-pw').value='';
+    document.getElementById('af-pw').focus();
+    err.style.animation='none';err.offsetHeight;err.style.animation='toastIn .3s ease';
+  }
+}
+
+function activateAdmin(){
+  adminMode=true;
+  document.getElementById('adminToggle').classList.add('active');
+  document.getElementById('adminBar').classList.add('show');
+  document.body.classList.add('admin-mode');
+}
+
+function closeAdminOverlay(){
+  document.getElementById('adminOverlay').classList.remove('show');
+}
+
+// ---- ADD SKU ----
+function openAddForm(){
+  const cats=Object.keys(DATA);
+  const defCat=activeCat==='ALL'?cats[0]:activeCat;
+  
+  document.getElementById('adminFormPanel').innerHTML=`
+    <h2>＋ Add New SKU <span class="badge">NEW</span></h2>
+    <div class="af-row">
+      <div class="af-field"><label>Category</label>
+        <select id="af-cat">${cats.map(c=>`<option value="${c}" ${c===defCat?'selected':''}>${(CAT_META[c]||{}).name||c}</option>`).join('')}</select>
+      </div>
+      <div class="af-field"><label>Subcategory</label>
+        <input id="af-sub" placeholder="e.g. Window Type, Front Load..." value="${activeSub!=='all'?activeSub:''}">
+      </div>
+    </div>
+    <div class="af-field"><label>Model / SKU</label><input id="af-model" placeholder="e.g. BWHT 612430 PH"></div>
+    <div class="af-field"><label>Product Features</label><textarea id="af-feat" placeholder="Product description and features..."></textarea></div>
+    <div class="af-row3">
+      <div class="af-field"><label>Color</label><input id="af-color" placeholder="e.g. White"></div>
+      <div class="af-field"><label>SRP (₱)</label><input id="af-srp" type="number" placeholder="29990"></div>
+      <div class="af-field"><label>Dealer Price (₱)</label><input id="af-dp" type="number" placeholder="24990"></div>
+    </div>
+    <div class="af-row">
+      <div class="af-field"><label>Size / Dimensions</label><input id="af-size" placeholder="e.g. 600x850x600mm"></div>
+      <div class="af-field"><label>Warranty</label><input id="af-warranty" placeholder="e.g. 2 years parts & labor"></div>
+    </div>
+    <div class="af-field">
+      <label>Thumbnail Photo <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#bbb">(shown on product listing)</span></label>
+      <input type="file" id="af-thumb" accept="image/jpeg,image/png,image/webp" onchange="previewThumb(this)" style="padding:8px">
+      <div id="af-thumb-preview" style="margin-top:8px;display:none"><img style="max-height:80px;border-radius:8px;border:1px solid var(--beko-mid-grey)"></div>
+    </div>
+    <div class="af-field">
+      <label>Additional Photos <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#bbb">(shown in View Details)</span></label>
+      <input type="file" id="af-extras" accept="image/jpeg,image/png,image/webp" multiple onchange="previewExtras(this)" style="padding:8px">
+      <div id="af-extras-preview" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"></div>
+    </div>
+    <div class="af-actions">
+      <button class="ab-btn ghost" style="color:var(--beko-text)" onclick="closeAdminOverlay()">Cancel</button>
+      <button class="ab-btn primary" onclick="saveNewSKU()">＋ Add SKU</button>
+    </div>`;
+  document.getElementById('adminOverlay').classList.add('show');
+}
+
+function previewThumb(input){
+  const preview=document.getElementById('af-thumb-preview');
+  if(input.files&&input.files[0]){
+    const reader=new FileReader();
+    reader.onload=e=>{preview.style.display='block';preview.querySelector('img').src=e.target.result};
+    reader.readAsDataURL(input.files[0]);
+  } else {preview.style.display='none'}
+}
+
+function previewExtras(input){
+  const container=document.getElementById('af-extras-preview');
+  container.innerHTML='';
+  if(input.files){
+    [...input.files].forEach(f=>{
+      const reader=new FileReader();
+      reader.onload=e=>{
+        const d=document.createElement('div');
+        d.innerHTML=`<img src="${e.target.result}" style="height:60px;border-radius:6px;border:1px solid var(--beko-mid-grey)">`;
+        container.appendChild(d);
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+}
+
+function fileToB64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}
+
+async function saveNewSKU(){
+  const cat=document.getElementById('af-cat').value;
+  const model=document.getElementById('af-model').value.trim();
+  if(!model){showToast('⚠ Model/SKU is required');return}
+  
+  let thumbB64=null;
+  const thumbInput=document.getElementById('af-thumb');
+  if(thumbInput.files&&thumbInput.files[0]) thumbB64=await fileToB64(thumbInput.files[0]);
+  
+  let extras=[];
+  const extrasInput=document.getElementById('af-extras');
+  if(extrasInput.files){
+    for(const f of extrasInput.files){
+      const b=await fileToB64(f);
+      const label=f.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' ');
+      extras.push({l:label,i:b});
+    }
+  }
+  
+  const p={
+    m:model,
+    f:document.getElementById('af-feat').value.trim(),
+    c:document.getElementById('af-color').value.trim(),
+    s:document.getElementById('af-size').value.trim(),
+    w:document.getElementById('af-warranty').value.trim(),
+    srp:parseInt(document.getElementById('af-srp').value)||0,
+    dp:parseInt(document.getElementById('af-dp').value)||0,
+    sub:document.getElementById('af-sub').value.trim(),
+    img:thumbB64,
+    ex:extras
+  };
+  DATA[cat].push(p);
+  closeAdminOverlay();
+  activeCat=cat;
+  renderCatTabs();renderSubTabs();renderProducts();
+  updateChanges();
+  showToast('✓ Added '+model);
+}
+
+// ---- EDIT SKU ----
+function openEditForm(cat,dataIdx){
+  const p=DATA[cat][dataIdx];
+  if(!p){showToast('⚠ Product not found');return}
+  const existingExtras=(p.ex||[]).length;
+  
+  document.getElementById('adminFormPanel').innerHTML=`
+    <h2>✎ Edit SKU <span class="badge">${p.m}</span></h2>
+    <div class="af-row">
+      <div class="af-field"><label>Category</label>
+        <select id="af-cat">${Object.keys(DATA).map(c=>`<option value="${c}" ${c===cat?'selected':''}>${(CAT_META[c]||{}).name||c}</option>`).join('')}</select>
+      </div>
+      <div class="af-field"><label>Subcategory</label>
+        <input id="af-sub" value="${p.sub||''}">
+      </div>
+    </div>
+    <div class="af-field"><label>Model / SKU</label><input id="af-model" value="${p.m}"></div>
+    <div class="af-field"><label>Product Features</label><textarea id="af-feat">${p.f||''}</textarea></div>
+    <div class="af-row3">
+      <div class="af-field"><label>Color</label><input id="af-color" value="${p.c||''}"></div>
+      <div class="af-field"><label>SRP (₱)</label><input id="af-srp" type="number" value="${p.srp||0}"></div>
+      <div class="af-field"><label>Dealer Price (₱)</label><input id="af-dp" type="number" value="${p.dp||0}"></div>
+    </div>
+    <div class="af-row">
+      <div class="af-field"><label>Size / Dimensions</label><input id="af-size" value="${p.s||''}"></div>
+      <div class="af-field"><label>Warranty</label><input id="af-warranty" value="${p.w||''}"></div>
+    </div>
+    <div class="af-field">
+      <label>Thumbnail Photo <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#bbb">(shown on product listing)</span></label>
+      ${p.img?`<div style="margin-bottom:8px;display:flex;align-items:center;gap:10px"><img src="${p.img}" style="height:64px;border-radius:8px;border:1px solid var(--beko-mid-grey)"><span style="font-size:.75rem;color:#999">Current thumbnail</span></div>`:''}
+      <input type="file" id="af-thumb" accept="image/jpeg,image/png,image/webp" onchange="previewThumb(this)" style="padding:8px">
+      <div id="af-thumb-preview" style="margin-top:8px;display:none"><img style="max-height:80px;border-radius:8px;border:1px solid var(--beko-mid-grey)"></div>
+      <div style="font-size:.7rem;color:#bbb;margin-top:4px">Leave empty to keep current photo</div>
+    </div>
+    <div class="af-field">
+      <label>Additional Photos <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#bbb">(shown in View Details)</span></label>
+      ${existingExtras?`<div style="margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap">${p.ex.map((e,ei)=>`<div style="position:relative"><img src="${e.i}" style="height:50px;border-radius:6px;border:1px solid var(--beko-mid-grey)"><div style="font-size:.6rem;color:#999;text-align:center;margin-top:2px">${e.l}</div></div>`).join('')}</div><div style="font-size:.7rem;color:#bbb;margin-bottom:6px">${existingExtras} existing photo${existingExtras>1?'s':''}</div>`:''}
+      <input type="file" id="af-extras" accept="image/jpeg,image/png,image/webp" multiple onchange="previewExtras(this)" style="padding:8px">
+      <div id="af-extras-preview" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"></div>
+      <div style="font-size:.7rem;color:#bbb;margin-top:4px">New files will be added alongside existing photos</div>
+    </div>
+    <div class="af-actions">
+      <button class="ab-btn ghost" style="color:var(--beko-text)" onclick="closeAdminOverlay()">Cancel</button>
+      <button class="ab-btn primary" onclick="saveEditSKU('${cat}',${dataIdx})">💾 Save Changes</button>
+    </div>`;
+  document.getElementById('adminOverlay').classList.add('show');
+}
+
+async function saveEditSKU(cat,realIdx){
+  const newCat=document.getElementById('af-cat').value;
+  const model=document.getElementById('af-model').value.trim();
+  if(!model){showToast('⚠ Model/SKU is required');return}
+  
+  const oldProduct=DATA[cat][realIdx];
+  
+  let thumbB64=oldProduct.img;
+  const thumbInput=document.getElementById('af-thumb');
+  if(thumbInput.files&&thumbInput.files[0]) thumbB64=await fileToB64(thumbInput.files[0]);
+  
+  let extras=[...(oldProduct.ex||[])];
+  const extrasInput=document.getElementById('af-extras');
+  if(extrasInput.files&&extrasInput.files.length){
+    for(const f of extrasInput.files){
+      const b=await fileToB64(f);
+      const label=f.name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' ');
+      extras.push({l:label,i:b});
+    }
+  }
+  
+  const p={
+    m:model,
+    f:document.getElementById('af-feat').value.trim(),
+    c:document.getElementById('af-color').value.trim(),
+    s:document.getElementById('af-size').value.trim(),
+    w:document.getElementById('af-warranty').value.trim(),
+    srp:parseInt(document.getElementById('af-srp').value)||0,
+    dp:parseInt(document.getElementById('af-dp').value)||0,
+    sub:document.getElementById('af-sub').value.trim(),
+    img:thumbB64,
+    ex:extras
+  };
+  
+  if(newCat!==cat){
+    DATA[cat].splice(realIdx,1);
+    DATA[newCat].push(p);
+    activeCat=newCat;
+  } else {
+    DATA[cat][realIdx]=p;
+  }
+  
+  closeAdminOverlay();
+  renderCatTabs();renderSubTabs();renderProducts();
+  updateChanges();
+  showToast('✓ Updated '+model);
+}
+
+// ---- DELETE SKU ----
+function deleteSKU(cat,dataIdx){
+  const p=DATA[cat][dataIdx];
+  if(!p){showToast('⚠ Product not found');return}
+  if(!confirm('Delete "'+p.m+'" from '+((CAT_META[cat]||{}).name||cat)+'?')) return;
+  DATA[cat].splice(dataIdx,1);
+  renderCatTabs();renderSubTabs();renderProducts();
+  updateChanges();
+  showToast('✓ Deleted '+p.m);
+}
+
+document.getElementById('adminOverlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeAdminOverlay()});
+function downloadCatalogue(){
+  const catNames=CAT_META;
+  let rows='';
+  Object.keys(DATA).forEach(cat=>{
+    const name=(catNames[cat]||{}).name||cat;
+    rows+=`<tr class="cat-header"><td colspan="6">${name}</td></tr>`;
+    let lastSub='';
+    DATA[cat].forEach(p=>{
+      if(p.sub&&p.sub!==lastSub){lastSub=p.sub;rows+=`<tr class="sub-header"><td colspan="6">${p.sub}</td></tr>`}
+      rows+=`<tr>
+        <td class="img-cell">${p.img?`<img src="${p.img}">`:'—'}</td>
+        <td class="model">${p.m}</td>
+        <td class="feat">${p.f||'—'}</td>
+        <td>${p.c||'—'}</td>
+        <td class="price">₱${p.srp.toLocaleString()}</td>
+        <td class="price">₱${p.dp.toLocaleString()}</td>
+      </tr>`;
+    });
+  });
+  const w=window.open('','_blank');
+  w.document.write(`<!DOCTYPE html><html><head><title>Beko Product Catalogue 2026 - Iontech Inc.</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',sans-serif;color:#1a1a2e;padding:0;background:#fff}
+.cover{background:linear-gradient(135deg,#0a1e3d,#122d54,#1a4a7a);color:#fff;padding:60px 50px;text-align:center;page-break-after:always}
+.cover img{height:48px;margin-bottom:30px}
+.cover h1{font-size:2.4rem;font-weight:900;margin-bottom:8px;letter-spacing:-1px}
+.cover h2{font-size:1.1rem;font-weight:400;opacity:.7;margin-bottom:40px}
+.cover .stats{display:flex;justify-content:center;gap:40px}
+.cover .stat{text-align:center}
+.cover .stat .n{font-size:2.2rem;font-weight:900;color:#009FE3}
+.cover .stat .l{font-size:.7rem;text-transform:uppercase;letter-spacing:2px;opacity:.5;margin-top:4px}
+.catalogue{padding:30px 40px}
+table{width:100%;border-collapse:collapse;font-size:.75rem}
+th{background:#0a1e3d;color:#fff;padding:10px 8px;text-align:left;font-weight:700;font-size:.7rem;text-transform:uppercase;letter-spacing:.5px;position:sticky;top:0}
+td{padding:8px;border-bottom:1px solid #e8e8ec;vertical-align:middle}
+tr.cat-header td{background:#009FE3;color:#fff;font-weight:800;font-size:.85rem;padding:12px 8px;text-transform:uppercase;letter-spacing:1px}
+tr.sub-header td{background:#f0f4f8;font-weight:700;font-size:.78rem;color:#0a1e3d;padding:8px}
+.img-cell{width:70px;text-align:center}
+.img-cell img{max-width:60px;max-height:60px;object-fit:contain}
+.model{font-weight:700;color:#0a1e3d;white-space:nowrap;font-size:.78rem}
+.feat{color:#555;line-height:1.5;max-width:400px;font-size:.7rem}
+.price{font-weight:700;white-space:nowrap;text-align:right;font-size:.8rem}
+.footer-note{text-align:center;padding:30px;font-size:.7rem;color:#999;border-top:1px solid #e8e8ec;margin-top:20px}
+@media print{
+  .cover{page-break-after:always}
+  th{position:static}
+  tr{page-break-inside:avoid}
+  .no-print{display:none}
+}
+.dl-bar{position:sticky;top:0;z-index:100;background:#0a1e3d;padding:12px 40px;display:flex;justify-content:space-between;align-items:center}
+.dl-bar span{color:#fff;font-weight:700;font-size:.85rem}
+.dl-bar button{background:#009FE3;color:#fff;border:none;padding:10px 24px;border-radius:8px;font-family:inherit;font-weight:700;font-size:.85rem;cursor:pointer}
+.dl-bar button:hover{background:#007ab8}
+</style></head><body>
+<div class="dl-bar no-print"><span>Iontech Inc. — Beko Product Catalogue 2026</span><button onclick="window.print()">⬇ Save as PDF / Print</button></div>
+<div class="cover">
+  <img src="data:image/png;base64,${document.querySelector('.logo img').src.split(',')[1]}" alt="Beko">
+  <h1>Product Catalogue 2026</h1>
+  <h2>Iontech Inc. — Authorized Beko Dealer</h2>
+  <div class="stats">
+    <div class="stat"><div class="n">${Object.values(DATA).reduce((s,a)=>s+a.length,0)}</div><div class="l">Products</div></div>
+    <div class="stat"><div class="n">${Object.keys(DATA).length}</div><div class="l">Categories</div></div>
+  </div>
+</div>
+<div class="catalogue">
+<table>
+<thead><tr><th>Photo</th><th>Model</th><th>Product Features</th><th>Color</th><th style="text-align:right">SRP</th><th style="text-align:right">Dealer Price</th></tr></thead>
+<tbody>${rows}</tbody>
+</table>
+</div>
+<div class="footer-note">© 2026 Iontech Inc. All rights reserved. Prices are subject to change without prior notice.<br>Beko — from Europe's No. 1 large home appliance company.</div>
+</body></html>`);
+  w.document.close();
+}
+</script>
+</body></html>
